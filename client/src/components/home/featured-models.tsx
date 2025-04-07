@@ -19,10 +19,8 @@ export function FeaturedModels() {
               <h2 className="text-3xl font-bold text-gray-900 mb-2">Featured Models</h2>
               <p className="text-gray-600">Handpicked designs that stand out from the crowd</p>
             </div>
-            <Link href="/explore">
-              <a className="hidden sm:block text-primary hover:text-blue-700 font-medium">
-                View all <span aria-hidden="true">→</span>
-              </a>
+            <Link href="/explore" className="hidden sm:block text-primary hover:text-blue-700 font-medium">
+              View all <span aria-hidden="true">→</span>
             </Link>
           </div>
           
@@ -74,10 +72,8 @@ export function FeaturedModels() {
             <h2 className="text-3xl font-bold text-gray-900 mb-2">Featured Models</h2>
             <p className="text-gray-600">Handpicked designs that stand out from the crowd</p>
           </div>
-          <Link href="/explore">
-            <a className="hidden sm:block text-primary hover:text-blue-700 font-medium">
-              View all <span aria-hidden="true">→</span>
-            </a>
+          <Link href="/explore" className="hidden sm:block text-primary hover:text-blue-700 font-medium">
+            View all <span aria-hidden="true">→</span>
           </Link>
         </div>
         
@@ -88,10 +84,8 @@ export function FeaturedModels() {
         </div>
         
         <div className="mt-8 text-center sm:hidden">
-          <Link href="/explore">
-            <a className="text-primary hover:text-blue-700 font-medium">
-              View all models <span aria-hidden="true">→</span>
-            </a>
+          <Link href="/explore" className="text-primary hover:text-blue-700 font-medium">
+            View all models <span aria-hidden="true">→</span>
           </Link>
         </div>
       </div>

@@ -144,11 +144,11 @@ const Header: React.FC = () => {
               <Link href="/auth" className="text-gray-600 hover:text-primary px-3 py-2 text-sm font-medium">
                 Sign In
               </Link>
-              <Link href="/auth">
-                <Button size="sm" className="ml-2">
+              <Button size="sm" className="ml-2" asChild>
+                <Link href="/auth">
                   Sign Up
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           ) : (
             <>
@@ -221,11 +221,11 @@ const Header: React.FC = () => {
           {/* Mobile sign in button */}
           {!user && (
             <div className="md:hidden">
-              <Link href="/auth">
-                <Button size="sm">
+              <Button size="sm" asChild>
+                <Link href="/auth">
                   Sign In
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           )}
         </div>
