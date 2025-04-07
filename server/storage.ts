@@ -11,7 +11,8 @@ import {
   subscriptions, Subscription, InsertSubscription,
   subscriptionPlans, SubscriptionPlan, InsertSubscriptionPlan,
   shopPosts, ShopPost, InsertShopPost,
-  modelVersions, ModelVersion, InsertModelVersion
+  modelVersions, ModelVersion, InsertModelVersion,
+  purchases, Purchase, InsertPurchase
 } from "@shared/schema";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
@@ -72,6 +73,9 @@ export interface IStorage {
   createFavorite(favorite: InsertFavorite): Promise<Favorite>;
   removeFavorite(userId: number, modelId: number): Promise<boolean>;
   isFavorite(userId: number, modelId: number): Promise<boolean>;
+  
+  // Purchase methods
+  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
   
   // Stripe methods
   updateStripeCustomerId(userId: number, customerId: string): Promise<User>;
@@ -487,6 +491,24 @@ export class DatabaseStorage implements IStorage {
         eq(favorites.modelId, modelId)
       ));
     return result.length > 0;
+  }
+  
+  // Purchase methods
+  async createPurchase(purchaseData: InsertPurchase): Promise<Purchase> {
+    // Create the purchase record
+    const result = await db.insert(purchases).values({
+      ...purchaseData,
+      // These fields are handled by defaultNow() in the schema
+    }).returning();
+    
+    // Update the model's download count
+    await db.update(models)
+      .set({ 
+        downloadsCount: sql`${models.downloadsCount} + 1` 
+      })
+      .where(eq(models.id, purchaseData.modelId));
+    
+    return result[0];
   }
 }
 

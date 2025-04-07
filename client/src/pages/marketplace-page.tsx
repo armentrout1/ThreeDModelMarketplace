@@ -30,11 +30,13 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-import { Loader2, Search, Filter, Heart, Download } from "lucide-react";
+import { Loader2, Search, Filter, Heart, Download, ShoppingCart } from "lucide-react";
 import { Model } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { useCart } from "@/hooks/use-cart";
+import { CartButton } from "@/components/cart/shopping-cart";
 
 // Mock categories for the filter
 const CATEGORIES = [
@@ -89,7 +91,9 @@ type FilterState = {
 
 function ModelCard({ model }: { model: Model }) {
   const { toast } = useToast();
-  const { user, loginMutation } = useAuth();
+  const { user } = useAuth();
+  const { addToCart } = useCart();
+  const [showLicenseAgreement, setShowLicenseAgreement] = useState(false);
   
   const handleFavorite = async () => {
     if (!user) {
@@ -115,6 +119,10 @@ function ModelCard({ model }: { model: Model }) {
         variant: "destructive",
       });
     }
+  };
+  
+  const handleAddToCart = () => {
+    addToCart(model);
   };
 
   return (
@@ -152,12 +160,24 @@ function ModelCard({ model }: { model: Model }) {
       <CardContent className="p-4 pt-0 flex-grow">
         <p className="text-sm text-muted-foreground line-clamp-2">{model.description}</p>
       </CardContent>
-      <CardFooter className="p-4 pt-0 flex items-center justify-between">
-        <div className="flex items-center text-sm">
-          <Download className="h-4 w-4 mr-1 text-muted-foreground" />
-          <span className="text-muted-foreground">{model.downloadsCount || 0}</span>
+      <CardFooter className="p-4 pt-0 flex flex-col space-y-3">
+        <div className="w-full flex items-center justify-between">
+          <div className="flex items-center text-sm">
+            <Download className="h-4 w-4 mr-1 text-muted-foreground" />
+            <span className="text-muted-foreground">{model.downloadsCount || 0}</span>
+          </div>
+          <div className="text-sm font-medium">By {model.userId ? "Creator #" + model.userId : "Anonymous"}</div>
         </div>
-        <div className="text-sm font-medium">By {model.userId ? "Creator #" + model.userId : "Anonymous"}</div>
+        
+        <Button 
+          className="w-full" 
+          variant="outline"
+          size="sm"
+          onClick={handleAddToCart}
+        >
+          <ShoppingCart className="h-4 w-4 mr-2" />
+          Add to Cart
+        </Button>
       </CardFooter>
     </Card>
   );

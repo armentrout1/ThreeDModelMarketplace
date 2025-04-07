@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { insertModelSchema, insertShopSchema, insertFollowSchema, insertFavoriteSchema } from "@shared/schema";
+import { insertModelSchema, insertShopSchema, insertFollowSchema, insertFavoriteSchema, insertPurchaseSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -304,6 +304,149 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(200).json({ message: "Successfully removed favorite" });
     } catch (error) {
       res.status(500).json({ message: "Failed to remove favorite" });
+    }
+  });
+
+  // Purchase routes
+  app.post("/api/purchases", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    
+    try {
+      const validatedData = insertPurchaseSchema.parse({
+        ...req.body,
+        userId: req.user.id,
+        status: "completed" // Direct purchase without payment processor
+      });
+      
+      // Get the model to check if it's free
+      const model = await storage.getModel(validatedData.modelId);
+      if (!model) {
+        return res.status(404).json({ message: "Model not found" });
+      }
+      
+      // For non-free models, normally we'd verify payment here,
+      // but for simplicity we're allowing direct purchase for now
+      
+      // Create the purchase record
+      const purchase = await storage.createPurchase(validatedData);
+      
+      res.status(201).json(purchase);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid purchase data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to process purchase" });
+    }
+  });
+
+  // Checkout route for cart items
+  app.post("/api/checkout", async (req, res) => {
+    if (!req.isAuthenticated()) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    
+    try {
+      // Validate input format
+      const schema = z.object({
+        items: z.array(z.object({
+          id: z.number(),
+          quantity: z.number().min(1)
+        }))
+      });
+      
+      const { items } = schema.parse(req.body);
+      
+      // Handle empty cart
+      if (items.length === 0) {
+        return res.status(400).json({ 
+          message: "Cart is empty",
+          success: false
+        });
+      }
+      
+      // Get model details for all items
+      const modelIds = items.map(item => item.id);
+      const modelDetails = [];
+      let totalAmount = 0;
+      
+      // In a real app, this would be a batch query
+      for (const id of modelIds) {
+        const model = await storage.getModel(id);
+        if (!model) {
+          return res.status(404).json({ 
+            message: `Model with ID ${id} not found`,
+            success: false
+          });
+        }
+        
+        // Find quantity for this model
+        const item = items.find(item => item.id === id);
+        const quantity = item ? item.quantity : 1;
+        
+        modelDetails.push({
+          ...model,
+          quantity
+        });
+        
+        totalAmount += model.price * quantity;
+      }
+      
+      // Check if all models are free
+      const allFreeModels = modelDetails.every(model => model.price === 0);
+      
+      if (allFreeModels) {
+        // Process free models directly
+        const purchases = [];
+        
+        for (const model of modelDetails) {
+          const purchase = await storage.createPurchase({
+            userId: req.user.id,
+            modelId: model.id,
+            amount: 0,
+            status: "completed",
+            licenseType: model.licenseType || "personal",
+            licenseAccepted: true
+          });
+          
+          purchases.push(purchase);
+        }
+        
+        return res.json({
+          success: true,
+          type: "direct",
+          purchases
+        });
+      } else {
+        // For paid models, in a real app we'd integrate with Stripe here
+        // For now, we'll simulate a successful checkout with a mock checkout URL
+        
+        // Normally, we'd create a Stripe checkout session
+        // const session = await stripe.checkout.sessions.create({...})
+        
+        return res.json({
+          success: true,
+          type: "stripe",
+          checkoutUrl: '/checkout/confirm', // This would be a Stripe checkout URL in production
+          totalAmount
+        });
+      }
+    } catch (error) {
+      console.error("Checkout error:", error);
+      
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ 
+          message: "Invalid checkout data",
+          errors: error.errors,
+          success: false 
+        });
+      }
+      
+      res.status(500).json({ 
+        message: "Failed to process checkout",
+        success: false
+      });
     }
   });
 

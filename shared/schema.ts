@@ -44,8 +44,16 @@ export const models = pgTable("models", {
   category: text("category"),
   tags: text("tags").array(),
   visibility: text("visibility").notNull().default("public"), // public, private, subscribers
-  license: text("license"), // license type
+  licenseType: text("license_type").default("personal"), // personal, commercial, exclusive, custom
+  licenseText: text("license_text"), // custom license text or terms
+  licenseFileUrl: text("license_file_url"), // URL to uploaded license document
   version: text("version").default("1.0.0"),
+  isNft: boolean("is_nft").default(false), // Whether this model is tokenized as an NFT
+  nftTokenId: text("nft_token_id"), // Token ID if this is an NFT
+  nftContractAddress: text("nft_contract_address"), // The smart contract address
+  nftBlockchain: text("nft_blockchain"), // ethereum, polygon, etc.
+  nftMetadataUrl: text("nft_metadata_url"), // URL to NFT metadata (IPFS)
+  nftOwnerWallet: text("nft_owner_wallet"), // Current NFT owner wallet address
   isFeatured: boolean("is_featured").default(false),
   downloadsCount: integer("downloads_count").default(0),
   likesCount: integer("likes_count").default(0),
@@ -85,8 +93,16 @@ export const insertModelSchema = createInsertSchema(models).pick({
   category: true,
   tags: true,
   visibility: true,
-  license: true,
+  licenseType: true,
+  licenseText: true,
+  licenseFileUrl: true,
   version: true,
+  isNft: true,
+  nftTokenId: true,
+  nftContractAddress: true,
+  nftBlockchain: true,
+  nftMetadataUrl: true,
+  nftOwnerWallet: true,
   shopId: true,
 });
 
@@ -377,6 +393,44 @@ export const insertTipSchema = createInsertSchema(tips).pick({
   stripePaymentId: true,
 });
 
+// Purchases/Orders
+export const purchases = pgTable("purchases", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  modelId: integer("model_id").notNull().references(() => models.id),
+  amount: integer("amount").notNull(), // Price in cents
+  status: text("status").notNull().default("completed"), // pending, completed, failed, refunded
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  licenseType: text("license_type").notNull(),
+  licenseAccepted: boolean("license_accepted").default(false),
+  licenseAcceptedAt: timestamp("license_accepted_at"),
+  downloadCount: integer("download_count").default(0),
+  lastDownloadedAt: timestamp("last_downloaded_at"),
+  receiptSent: boolean("receipt_sent").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const purchasesRelations = relations(purchases, ({ one }) => ({
+  user: one(users, {
+    fields: [purchases.userId],
+    references: [users.id],
+  }),
+  model: one(models, {
+    fields: [purchases.modelId],
+    references: [models.id],
+  }),
+}));
+
+export const insertPurchaseSchema = createInsertSchema(purchases).pick({
+  userId: true,
+  modelId: true,
+  amount: true,
+  status: true,
+  stripePaymentIntentId: true,
+  licenseType: true,
+  licenseAccepted: true,
+});
+
 // Notifications
 export const notifications = pgTable("notifications", {
   id: serial("id").primaryKey(),
@@ -443,3 +497,6 @@ export type InsertTip = z.infer<typeof insertTipSchema>;
 
 export type Notification = typeof notifications.$inferSelect;
 export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+
+export type Purchase = typeof purchases.$inferSelect;
+export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
