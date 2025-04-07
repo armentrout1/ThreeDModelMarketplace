@@ -13,6 +13,7 @@ import ShopsPage from "@/pages/shops-page";
 import ShopPage from "@/pages/shop-page";
 import UploadPage from "@/pages/upload-page";
 import ExplorePage from "@/pages/explore-page";
+import MarketplacePage from "@/pages/marketplace-page";
 
 function Router() {
   return (
@@ -20,6 +21,7 @@ function Router() {
       <Route path="/" component={HomePage} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/explore" component={ExplorePage} />
+      <Route path="/marketplace" component={MarketplacePage} />
       <Route path="/shops" component={ShopsPage} />
       <Route path="/shops/:id" component={ShopPage} />
       <ProtectedRoute path="/dashboard" component={DashboardPage} />

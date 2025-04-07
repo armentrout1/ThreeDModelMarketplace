@@ -21,6 +21,22 @@ import { pool } from "./db";
 
 const PostgresSessionStore = connectPg(session);
 
+// Define model filter types
+export type ModelFilters = {
+  category?: string,
+  priceRange?: [number, number],
+  priceType?: 'free' | 'paid' | 'subscriber',
+  fileType?: string,
+  printerType?: string,
+  page?: number,
+  limit?: number
+};
+
+export type SearchResult = {
+  models: Model[],
+  total: number
+};
+
 // Define the storage interface
 export interface IStorage {
   // User methods
@@ -35,7 +51,11 @@ export interface IStorage {
   getModel(id: number): Promise<Model | undefined>;
   getModelsByUserId(userId: number): Promise<Model[]>;
   getFeaturedModels(limit?: number): Promise<Model[]>;
-  searchModels(searchTerm: string): Promise<Model[]>;
+  getTrendingModels(limit?: number): Promise<Model[]>;
+  getRecentModels(limit?: number): Promise<Model[]>;
+  getStaffPickModels(limit?: number): Promise<Model[]>;
+  getRecommendedModels(userId: number, limit?: number): Promise<Model[]>;
+  searchModels(searchTerm?: string, filters?: ModelFilters): Promise<SearchResult>;
   
   // Shop methods
   createShop(shop: InsertShop): Promise<Shop>;
@@ -175,17 +195,162 @@ export class DatabaseStorage implements IStorage {
       .limit(limit);
   }
   
-  async searchModels(searchTerm: string): Promise<Model[]> {
+  async getTrendingModels(limit = 8): Promise<Model[]> {
+    return await db.select().from(models)
+      .where(eq(models.isArchived, false))
+      .orderBy(desc(models.downloadsCount))
+      .limit(limit);
+  }
+  
+  async getRecentModels(limit = 8): Promise<Model[]> {
+    return await db.select().from(models)
+      .where(eq(models.isArchived, false))
+      .orderBy(desc(models.createdAt))
+      .limit(limit);
+  }
+  
+  async getStaffPickModels(limit = 8): Promise<Model[]> {
+    // Implement staff picks as a special category
     return await db.select().from(models)
       .where(and(
+        eq(models.category, 'staff-pick'),
+        eq(models.isArchived, false)
+      ))
+      .orderBy(desc(models.createdAt))
+      .limit(limit);
+  }
+  
+  async getRecommendedModels(userId: number, limit = 8): Promise<Model[]> {
+    // Get user's favorites to determine interests
+    const userFavorites = await db.select().from(favorites)
+      .where(eq(favorites.userId, userId));
+    
+    if (userFavorites.length === 0) {
+      // If user has no favorites, return trending models
+      return this.getTrendingModels(limit);
+    }
+    
+    // Get the model IDs the user has favorited
+    const favoriteModelIds = userFavorites.map(fav => fav.modelId);
+    
+    // Get categories and tags from user's favorite models
+    const favModels = await db.select().from(models)
+      .where(
+        and(
+          sql`${models.id} IN (${favoriteModelIds.join(',')})`,
+          eq(models.isArchived, false)
+        )
+      );
+    
+    // Extract categories and tags
+    const categories = [...new Set(favModels.map(m => m.category).filter(Boolean))];
+    const allTags = favModels.flatMap(m => m.tags || []);
+    const tags = [...new Set(allTags)];
+    
+    // Find similar models
+    return await db.select().from(models)
+      .where(
+        and(
+          sql`${models.id} NOT IN (${favoriteModelIds.join(',')})`,
+          or(
+            categories.length > 0 ? sql`${models.category} IN (${categories.join(',')})` : sql`1=1`,
+            tags.length > 0 ? sql`${models.tags} && ARRAY[${tags.join(',')}]::text[]` : sql`1=1`
+          ),
+          eq(models.isArchived, false)
+        )
+      )
+      .orderBy(desc(models.createdAt))
+      .limit(limit);
+  }
+  
+  async searchModels(
+    searchTerm: string = '', 
+    filters: ModelFilters = {}
+  ): Promise<SearchResult> {
+    const {
+      category,
+      priceRange,
+      priceType,
+      fileType,
+      printerType,
+      page = 1,
+      limit = 12
+    } = filters;
+    
+    const offset = (page - 1) * limit;
+    
+    // Start building the where conditions
+    let conditions = [eq(models.isArchived, false)];
+    
+    // Search term
+    if (searchTerm && searchTerm.trim() !== '') {
+      conditions.push(
         or(
           ilike(models.title, `%${searchTerm}%`),
           ilike(models.description || '', `%${searchTerm}%`),
           sql`${models.tags} && ARRAY[${searchTerm}]::text[]`
-        ),
-        eq(models.isArchived, false)
-      ))
-      .orderBy(desc(models.createdAt));
+        )
+      );
+    }
+    
+    // Category filter
+    if (category) {
+      conditions.push(eq(models.category, category));
+    }
+    
+    // Price range filter
+    if (priceRange) {
+      const [min, max] = priceRange;
+      if (min !== undefined) {
+        conditions.push(sql`${models.price} >= ${min}`);
+      }
+      if (max !== undefined && max > 0) {
+        conditions.push(sql`${models.price} <= ${max}`);
+      }
+    }
+    
+    // Price type filter
+    if (priceType) {
+      if (priceType === 'free') {
+        conditions.push(eq(models.price, 0));
+      } else if (priceType === 'paid') {
+        conditions.push(sql`${models.price} > 0`);
+      } else if (priceType === 'subscriber') {
+        conditions.push(eq(models.visibility, 'subscribers'));
+      }
+    }
+    
+    // File type filter
+    if (fileType) {
+      conditions.push(eq(models.fileFormat, fileType));
+    }
+    
+    // Printer type filter (using tags)
+    if (printerType) {
+      conditions.push(sql`${models.tags} && ARRAY[${printerType}]::text[]`);
+    }
+    
+    // Build the where clause with all conditions
+    const whereClause = and(...conditions);
+    
+    // Get the total count for pagination
+    const countResult = await db.select({ count: sql<number>`count(*)` })
+      .from(models)
+      .where(whereClause);
+    
+    const total = countResult[0]?.count || 0;
+    
+    // Fetch the models with pagination
+    const result = await db.select().from(models)
+      .where(whereClause)
+      .orderBy(desc(models.createdAt))
+      .limit(limit)
+      .offset(offset);
+    
+    return {
+      models: result,
+      total
+    };
   }
   
   // Shop methods

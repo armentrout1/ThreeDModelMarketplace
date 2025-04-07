@@ -20,12 +20,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/models/search", async (req, res) => {
+  app.get("/api/models/trending", async (req, res) => {
     try {
-      const searchTerm = req.query.q as string || "";
-      const models = await storage.searchModels(searchTerm);
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 8;
+      const models = await storage.getTrendingModels(limit);
       res.json(models);
     } catch (error) {
+      res.status(500).json({ message: "Failed to fetch trending models" });
+    }
+  });
+
+  app.get("/api/models/recent", async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 8;
+      const models = await storage.getRecentModels(limit);
+      res.json(models);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recent models" });
+    }
+  });
+
+  app.get("/api/models/staff-picks", async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 8;
+      const models = await storage.getStaffPickModels(limit);
+      res.json(models);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch staff pick models" });
+    }
+  });
+
+  app.get("/api/models/recommended", async (req, res) => {
+    try {
+      if (!req.isAuthenticated()) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+      
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 8;
+      const models = await storage.getRecommendedModels(req.user.id, limit);
+      res.json(models);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recommended models" });
+    }
+  });
+
+  app.get("/api/models/search", async (req, res) => {
+    try {
+      const {
+        q,
+        category,
+        minPrice,
+        maxPrice,
+        priceType,
+        fileType,
+        printerType,
+        page,
+        limit
+      } = req.query;
+      
+      // Build filters object
+      const filters: any = {};
+      
+      if (category) filters.category = category as string;
+      
+      if (minPrice !== undefined || maxPrice !== undefined) {
+        filters.priceRange = [
+          minPrice ? parseInt(minPrice as string) : undefined,
+          maxPrice ? parseInt(maxPrice as string) : undefined
+        ];
+      }
+      
+      if (priceType) {
+        const type = priceType as string;
+        if (['free', 'paid', 'subscriber'].includes(type)) {
+          filters.priceType = type as 'free' | 'paid' | 'subscriber';
+        }
+      }
+      
+      if (fileType) filters.fileType = fileType as string;
+      if (printerType) filters.printerType = printerType as string;
+      if (page) filters.page = parseInt(page as string);
+      if (limit) filters.limit = parseInt(limit as string);
+      
+      const result = await storage.searchModels(q as string || "", filters);
+      res.json(result);
+    } catch (error) {
+      console.error("Search error:", error);
       res.status(500).json({ message: "Failed to search models" });
     }
   });
