@@ -3,12 +3,23 @@ import {
   models, Model, InsertModel,
   shops, Shop, InsertShop,
   follows, Follow, InsertFollow,
-  favorites, Favorite, InsertFavorite
+  favorites, Favorite, InsertFavorite,
+  comments, Comment, InsertComment,
+  messages, Message, InsertMessage,
+  notifications, Notification, InsertNotification,
+  tips, Tip, InsertTip,
+  subscriptions, Subscription, InsertSubscription,
+  subscriptionPlans, SubscriptionPlan, InsertSubscriptionPlan,
+  shopPosts, ShopPost, InsertShopPost,
+  modelVersions, ModelVersion, InsertModelVersion
 } from "@shared/schema";
 import session from "express-session";
-import createMemoryStore from "memorystore";
+import connectPg from "connect-pg-simple";
+import { db } from "./db";
+import { eq, and, like, desc, sql, or, ilike } from "drizzle-orm";
+import { pool } from "./db";
 
-const MemoryStore = createMemoryStore(session);
+const PostgresSessionStore = connectPg(session);
 
 // Define the storage interface
 export interface IStorage {
@@ -42,256 +53,276 @@ export interface IStorage {
   removeFavorite(userId: number, modelId: number): Promise<boolean>;
   isFavorite(userId: number, modelId: number): Promise<boolean>;
   
+  // Stripe methods
+  updateStripeCustomerId(userId: number, customerId: string): Promise<User>;
+  updateUserStripeInfo(userId: number, stripeInfo: { customerId: string, subscriptionId: string }): Promise<User>;
+  
   // Session store
-  sessionStore: session.SessionStore;
+  sessionStore: any;
 }
 
-// Implement the storage interface with in-memory storage
-export class MemStorage implements IStorage {
-  private users: Map<number, User>;
-  private models: Map<number, Model>;
-  private shops: Map<number, Shop>;
-  private follows: Map<number, Follow>;
-  private favorites: Map<number, Favorite>;
-  
-  sessionStore: session.SessionStore;
-  
-  private currentUserId: number;
-  private currentModelId: number;
-  private currentShopId: number;
-  private currentFollowId: number;
-  private currentFavoriteId: number;
+// Implement the storage interface with PostgreSQL database
+export class DatabaseStorage implements IStorage {
+  sessionStore: any;
   
   constructor() {
-    this.users = new Map();
-    this.models = new Map();
-    this.shops = new Map();
-    this.follows = new Map();
-    this.favorites = new Map();
-    
-    this.currentUserId = 1;
-    this.currentModelId = 1;
-    this.currentShopId = 1;
-    this.currentFollowId = 1;
-    this.currentFavoriteId = 1;
-    
-    this.sessionStore = new MemoryStore({
-      checkPeriod: 86400000 // 24 hours
+    this.sessionStore = new PostgresSessionStore({ 
+      pool, 
+      createTableIfMissing: true 
     });
-    
-    // Add some seed data
-    this.seedData();
   }
   
   // User methods
   async getUser(id: number): Promise<User | undefined> {
-    return this.users.get(id);
+    const result = await db.select().from(users).where(eq(users.id, id));
+    return result[0];
   }
   
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username.toLowerCase() === username.toLowerCase(),
-    );
+    const result = await db.select().from(users).where(eq(users.username, username));
+    return result[0];
   }
   
   async getUserByEmail(email: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.email.toLowerCase() === email.toLowerCase(),
-    );
+    const result = await db.select().from(users).where(eq(users.email, email));
+    return result[0];
   }
   
   async createUser(userData: InsertUser): Promise<User> {
-    const id = this.currentUserId++;
     const now = new Date();
-    const user: User = { 
-      ...userData, 
-      id, 
+    const result = await db.insert(users).values({
+      ...userData,
       isCreator: false,
-      avatarUrl: null,
-      bio: null,
-      createdAt: now
-    };
-    this.users.set(id, user);
-    return user;
+      createdAt: now,
+      updatedAt: now
+    }).returning();
+    return result[0];
   }
   
   async updateUser(id: number, userData: Partial<User>): Promise<User | undefined> {
-    const existingUser = this.users.get(id);
-    if (!existingUser) return undefined;
-    
-    const updatedUser = { ...existingUser, ...userData };
-    this.users.set(id, updatedUser);
-    return updatedUser;
+    const now = new Date();
+    const result = await db.update(users)
+      .set({
+        ...userData,
+        updatedAt: now
+      })
+      .where(eq(users.id, id))
+      .returning();
+    return result[0];
+  }
+  
+  async updateStripeCustomerId(userId: number, customerId: string): Promise<User> {
+    const now = new Date();
+    const result = await db.update(users)
+      .set({
+        stripeCustomerId: customerId,
+        updatedAt: now
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return result[0];
+  }
+  
+  async updateUserStripeInfo(userId: number, stripeInfo: { customerId: string, subscriptionId: string }): Promise<User> {
+    const now = new Date();
+    const result = await db.update(users)
+      .set({
+        stripeCustomerId: stripeInfo.customerId,
+        stripeSubscriptionId: stripeInfo.subscriptionId,
+        updatedAt: now
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    return result[0];
   }
   
   // Model methods
   async createModel(modelData: InsertModel): Promise<Model> {
-    const id = this.currentModelId++;
     const now = new Date();
-    const model: Model = {
+    const result = await db.insert(models).values({
       ...modelData,
-      id,
       isFeatured: false,
       downloadsCount: 0,
       likesCount: 0,
-      createdAt: now
-    };
-    this.models.set(id, model);
-    return model;
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now
+    }).returning();
+    return result[0];
   }
   
   async getModel(id: number): Promise<Model | undefined> {
-    return this.models.get(id);
+    const result = await db.select().from(models).where(eq(models.id, id));
+    return result[0];
   }
   
   async getModelsByUserId(userId: number): Promise<Model[]> {
-    return Array.from(this.models.values()).filter(
-      (model) => model.userId === userId
-    );
+    return await db.select().from(models)
+      .where(and(
+        eq(models.userId, userId),
+        eq(models.isArchived, false)
+      ))
+      .orderBy(desc(models.createdAt));
   }
   
   async getFeaturedModels(limit = 8): Promise<Model[]> {
-    const featuredModels = Array.from(this.models.values())
-      .filter(model => model.isFeatured)
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    
-    return featuredModels.slice(0, limit);
+    return await db.select().from(models)
+      .where(and(
+        eq(models.isFeatured, true),
+        eq(models.isArchived, false)
+      ))
+      .orderBy(desc(models.createdAt))
+      .limit(limit);
   }
   
   async searchModels(searchTerm: string): Promise<Model[]> {
-    const term = searchTerm.toLowerCase();
-    return Array.from(this.models.values()).filter(model => 
-      model.title.toLowerCase().includes(term) || 
-      (model.description && model.description.toLowerCase().includes(term)) ||
-      (model.tags && model.tags.some(tag => tag.toLowerCase().includes(term)))
-    );
+    return await db.select().from(models)
+      .where(and(
+        or(
+          ilike(models.title, `%${searchTerm}%`),
+          ilike(models.description || '', `%${searchTerm}%`),
+          sql`${models.tags} && ARRAY[${searchTerm}]::text[]`
+        ),
+        eq(models.isArchived, false)
+      ))
+      .orderBy(desc(models.createdAt));
   }
   
   // Shop methods
   async createShop(shopData: InsertShop): Promise<Shop> {
-    const id = this.currentShopId++;
     const now = new Date();
-    const shop: Shop = {
+    const result = await db.insert(shops).values({
       ...shopData,
-      id,
       followersCount: 0,
-      createdAt: now
-    };
-    this.shops.set(id, shop);
-    return shop;
+      createdAt: now,
+      updatedAt: now
+    }).returning();
+    return result[0];
   }
   
   async getShop(id: number): Promise<Shop | undefined> {
-    return this.shops.get(id);
+    const result = await db.select().from(shops).where(eq(shops.id, id));
+    return result[0];
   }
   
   async getShopByUserId(userId: number): Promise<Shop | undefined> {
-    return Array.from(this.shops.values()).find(
-      (shop) => shop.userId === userId
-    );
+    const result = await db.select().from(shops).where(eq(shops.userId, userId));
+    return result[0];
   }
   
   async getAllShops(): Promise<Shop[]> {
-    return Array.from(this.shops.values());
+    return await db.select().from(shops).orderBy(desc(shops.createdAt));
   }
   
   // Follow methods
   async createFollow(followData: InsertFollow): Promise<Follow> {
-    const id = this.currentFollowId++;
+    // First create the follow record
     const now = new Date();
-    const follow: Follow = {
+    const result = await db.insert(follows).values({
       ...followData,
-      id,
       createdAt: now
-    };
-    this.follows.set(id, follow);
+    }).returning();
     
-    // Update shop followers count
-    const shop = await this.getShop(followData.shopId);
-    if (shop) {
-      shop.followersCount += 1;
-      this.shops.set(shop.id, shop);
-    }
+    // Then update the shop followers count
+    await db.update(shops)
+      .set({ 
+        followersCount: sql`${shops.followersCount} + 1` 
+      })
+      .where(eq(shops.id, followData.shopId));
     
-    return follow;
+    return result[0];
   }
   
   async removeFollow(userId: number, shopId: number): Promise<boolean> {
-    const follow = Array.from(this.follows.values()).find(
-      (f) => f.userId === userId && f.shopId === shopId
-    );
+    // Find the follow record first
+    const existingFollow = await db.select().from(follows)
+      .where(and(
+        eq(follows.userId, userId),
+        eq(follows.shopId, shopId)
+      ));
     
-    if (!follow) return false;
+    if (existingFollow.length === 0) return false;
     
-    this.follows.delete(follow.id);
+    // Remove the follow record
+    await db.delete(follows)
+      .where(and(
+        eq(follows.userId, userId),
+        eq(follows.shopId, shopId)
+      ));
     
-    // Update shop followers count
-    const shop = await this.getShop(shopId);
-    if (shop) {
-      shop.followersCount = Math.max(0, shop.followersCount - 1);
-      this.shops.set(shop.id, shop);
-    }
+    // Update the shop followers count
+    await db.update(shops)
+      .set({ 
+        followersCount: sql`GREATEST(0, ${shops.followersCount} - 1)` 
+      })
+      .where(eq(shops.id, shopId));
     
     return true;
   }
   
   async isFollowing(userId: number, shopId: number): Promise<boolean> {
-    return Array.from(this.follows.values()).some(
-      (follow) => follow.userId === userId && follow.shopId === shopId
-    );
+    const result = await db.select().from(follows)
+      .where(and(
+        eq(follows.userId, userId),
+        eq(follows.shopId, shopId)
+      ));
+    return result.length > 0;
   }
   
   // Favorite methods
   async createFavorite(favoriteData: InsertFavorite): Promise<Favorite> {
-    const id = this.currentFavoriteId++;
+    // First create the favorite record
     const now = new Date();
-    const favorite: Favorite = {
+    const result = await db.insert(favorites).values({
       ...favoriteData,
-      id,
       createdAt: now
-    };
-    this.favorites.set(id, favorite);
+    }).returning();
     
-    // Update model likes count
-    const model = await this.getModel(favoriteData.modelId);
-    if (model) {
-      model.likesCount += 1;
-      this.models.set(model.id, model);
-    }
+    // Then update the model likes count
+    await db.update(models)
+      .set({ 
+        likesCount: sql`${models.likesCount} + 1` 
+      })
+      .where(eq(models.id, favoriteData.modelId));
     
-    return favorite;
+    return result[0];
   }
   
   async removeFavorite(userId: number, modelId: number): Promise<boolean> {
-    const favorite = Array.from(this.favorites.values()).find(
-      (f) => f.userId === userId && f.modelId === modelId
-    );
+    // Find the favorite record first
+    const existingFavorite = await db.select().from(favorites)
+      .where(and(
+        eq(favorites.userId, userId),
+        eq(favorites.modelId, modelId)
+      ));
     
-    if (!favorite) return false;
+    if (existingFavorite.length === 0) return false;
     
-    this.favorites.delete(favorite.id);
+    // Remove the favorite record
+    await db.delete(favorites)
+      .where(and(
+        eq(favorites.userId, userId),
+        eq(favorites.modelId, modelId)
+      ));
     
-    // Update model likes count
-    const model = await this.getModel(modelId);
-    if (model) {
-      model.likesCount = Math.max(0, model.likesCount - 1);
-      this.models.set(model.id, model);
-    }
+    // Update the model likes count
+    await db.update(models)
+      .set({ 
+        likesCount: sql`GREATEST(0, ${models.likesCount} - 1)` 
+      })
+      .where(eq(models.id, modelId));
     
     return true;
   }
   
   async isFavorite(userId: number, modelId: number): Promise<boolean> {
-    return Array.from(this.favorites.values()).some(
-      (favorite) => favorite.userId === userId && favorite.modelId === modelId
-    );
-  }
-  
-  // Seed data for demo purposes
-  private seedData() {
-    // This is just for initial demo data to have something to show
-    // In a real app, you'd populate this from a database
+    const result = await db.select().from(favorites)
+      .where(and(
+        eq(favorites.userId, userId),
+        eq(favorites.modelId, modelId)
+      ));
+    return result.length > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
