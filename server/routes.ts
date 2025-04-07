@@ -4,6 +4,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { insertModelSchema, insertShopSchema, insertFollowSchema, insertFavoriteSchema, insertPurchaseSchema } from "@shared/schema";
 import { z } from "zod";
+import { analyticsController } from "./analytics";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup authentication routes
@@ -449,6 +450,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     }
   });
+
+  // Analytics routes
+  app.post("/api/analytics/view", (req, res) => analyticsController.recordModelView(req, res));
+  app.post("/api/analytics/event", (req, res) => analyticsController.recordAnalyticsEvent(req, res));
+  app.post("/api/analytics/download", (req, res) => analyticsController.recordModelDownload(req, res));
+  app.get("/api/analytics/model/:modelId", (req, res) => analyticsController.getModelAnalytics(req, res));
+  app.get("/api/analytics/creator", (req, res) => analyticsController.getCreatorAnalytics(req, res));
 
   const httpServer = createServer(app);
   return httpServer;

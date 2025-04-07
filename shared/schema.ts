@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, json, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, json, primaryKey, varchar, numeric, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
@@ -57,6 +57,11 @@ export const models = pgTable("models", {
   isFeatured: boolean("is_featured").default(false),
   downloadsCount: integer("downloads_count").default(0),
   likesCount: integer("likes_count").default(0),
+  viewsCount: integer("views_count").default(0), // Number of times the model page was viewed
+  totalRevenue: integer("total_revenue").default(0), // Total revenue in cents
+  conversionRate: numeric("conversion_rate", { precision: 5, scale: 2 }), // Percentage of views that convert to downloads
+  lastPurchasedAt: timestamp("last_purchased_at"), // Last time the model was purchased
+  averageRating: numeric("average_rating", { precision: 3, scale: 1 }).default("0"), // Average rating out of 5
   isArchived: boolean("is_archived").default(false), 
   parentModelId: integer("parent_model_id").references(() => models.id), // For duplicate models
   shopId: integer("shop_id").references(() => shops.id),
@@ -462,11 +467,90 @@ export const insertNotificationSchema = createInsertSchema(notifications).pick({
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
+// Model analytics tables
+export const modelViews = pgTable("model_views", {
+  id: serial("id").primaryKey(),
+  modelId: integer("model_id").notNull().references(() => models.id),
+  userId: integer("user_id").references(() => users.id),
+  viewedAt: timestamp("viewed_at").defaultNow().notNull(),
+  ipAddress: varchar("ip_address", { length: 45 }),
+  userAgent: varchar("user_agent", { length: 255 }),
+  deviceType: varchar("device_type", { length: 50 }),
+  countryCode: varchar("country_code", { length: 2 }),
+  referrer: varchar("referrer", { length: 255 }),
+});
+
+export const modelViewsRelations = relations(modelViews, ({ one }) => ({
+  model: one(models, {
+    fields: [modelViews.modelId],
+    references: [models.id],
+  }),
+  user: one(users, {
+    fields: [modelViews.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertModelViewSchema = createInsertSchema(modelViews);
+// Update the pick to include only the fields we need
+const pickedModelViewSchema = insertModelViewSchema.pick({
+  modelId: true,
+  userId: true,
+  ipAddress: true,
+  userAgent: true,
+  deviceType: true,
+  countryCode: true,
+  referrer: true,
+});
+
+export const analyticsEvents = pgTable("analytics_events", {
+  id: serial("id").primaryKey(),
+  modelId: integer("model_id").notNull().references(() => models.id),
+  userId: integer("user_id").references(() => users.id),
+  eventType: varchar("event_type", { length: 50 }).notNull(),
+  eventData: jsonb("event_data"),
+  occurredAt: timestamp("occurred_at").defaultNow().notNull(),
+  ipAddress: varchar("ip_address", { length: 45 }),
+  userAgent: varchar("user_agent", { length: 255 }),
+  deviceType: varchar("device_type", { length: 50 }),
+  countryCode: varchar("country_code", { length: 2 }),
+});
+
+export const analyticsEventsRelations = relations(analyticsEvents, ({ one }) => ({
+  model: one(models, {
+    fields: [analyticsEvents.modelId],
+    references: [models.id],
+  }),
+  user: one(users, {
+    fields: [analyticsEvents.userId],
+    references: [users.id],
+  }),
+}));
+
+export const insertAnalyticsEventSchema = createInsertSchema(analyticsEvents);
+// Update the pick to include only the fields we need
+const pickedAnalyticsEventSchema = insertAnalyticsEventSchema.pick({
+  modelId: true,
+  userId: true,
+  eventType: true,
+  eventData: true,
+  ipAddress: true,
+  userAgent: true,
+  deviceType: true,
+  countryCode: true,
+});
+
 export type Model = typeof models.$inferSelect;
 export type InsertModel = z.infer<typeof insertModelSchema>;
 
 export type ModelVersion = typeof modelVersions.$inferSelect;
 export type InsertModelVersion = z.infer<typeof insertModelVersionSchema>;
+
+export type ModelView = typeof modelViews.$inferSelect;
+export type InsertModelView = z.infer<typeof insertModelViewSchema>;
+
+export type AnalyticsEvent = typeof analyticsEvents.$inferSelect;
+export type InsertAnalyticsEvent = z.infer<typeof insertAnalyticsEventSchema>;
 
 export type Shop = typeof shops.$inferSelect;
 export type InsertShop = z.infer<typeof insertShopSchema>;
