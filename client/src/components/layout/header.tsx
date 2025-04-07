@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Search, Menu, User, Bell } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { CartButton } from '@/components/cart/shopping-cart';
+import { WalletConnectButton, WalletStatusIndicator } from '@/components/nft/wallet-connect';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,49 +42,41 @@ const Header: React.FC = () => {
             </SheetTrigger>
             <SheetContent side="left" className="w-[250px] sm:w-[300px]">
               <div className="flex flex-col gap-6 py-6">
-                <Link href="/">
-                  <a className="text-xl font-bold">3D Model Hub</a>
+                <Link href="/" className="text-xl font-bold">
+                  3D Model Hub
                 </Link>
                 <nav className="flex flex-col space-y-4">
-                  <Link href="/">
-                    <a className={cn(
-                      "px-3 py-2 text-sm font-medium",
-                      location === "/" 
-                        ? "text-primary" 
-                        : "text-gray-600 hover:text-primary"
-                    )}>
-                      Home
-                    </a>
+                  <Link href="/" className={cn(
+                    "px-3 py-2 text-sm font-medium",
+                    location === "/" 
+                      ? "text-primary" 
+                      : "text-gray-600 hover:text-primary"
+                  )}>
+                    Home
                   </Link>
-                  <Link href="/marketplace">
-                    <a className={cn(
-                      "px-3 py-2 text-sm font-medium",
-                      location === "/marketplace" 
-                        ? "text-primary" 
-                        : "text-gray-600 hover:text-primary"
-                    )}>
-                      Marketplace
-                    </a>
+                  <Link href="/marketplace" className={cn(
+                    "px-3 py-2 text-sm font-medium",
+                    location === "/marketplace" 
+                      ? "text-primary" 
+                      : "text-gray-600 hover:text-primary"
+                  )}>
+                    Marketplace
                   </Link>
-                  <Link href="/explore">
-                    <a className={cn(
-                      "px-3 py-2 text-sm font-medium",
-                      location === "/explore" 
-                        ? "text-primary" 
-                        : "text-gray-600 hover:text-primary"
-                    )}>
-                      Explore
-                    </a>
+                  <Link href="/explore" className={cn(
+                    "px-3 py-2 text-sm font-medium",
+                    location === "/explore" 
+                      ? "text-primary" 
+                      : "text-gray-600 hover:text-primary"
+                  )}>
+                    Explore
                   </Link>
-                  <Link href="/shops">
-                    <a className={cn(
-                      "px-3 py-2 text-sm font-medium",
-                      location === "/shops" 
-                        ? "text-primary" 
-                        : "text-gray-600 hover:text-primary"
-                    )}>
-                      Shops
-                    </a>
+                  <Link href="/shops" className={cn(
+                    "px-3 py-2 text-sm font-medium",
+                    location === "/shops" 
+                      ? "text-primary" 
+                      : "text-gray-600 hover:text-primary"
+                  )}>
+                    Shops
                   </Link>
                 </nav>
               </div>
@@ -91,51 +84,43 @@ const Header: React.FC = () => {
           </Sheet>
           
           {/* Logo */}
-          <Link href="/">
-            <a className="text-xl font-bold mr-6">3D Model Hub</a>
+          <Link href="/" className="text-xl font-bold mr-6">
+            3D Model Hub
           </Link>
           
           {/* Desktop navigation */}
           <nav className="hidden md:flex items-center space-x-4">
-            <Link href="/">
-              <a className={cn(
-                "px-3 py-2 text-sm font-medium",
-                location === "/" 
-                  ? "text-primary" 
-                  : "text-gray-600 hover:text-primary"
-              )}>
-                Home
-              </a>
+            <Link href="/" className={cn(
+              "px-3 py-2 text-sm font-medium",
+              location === "/" 
+                ? "text-primary" 
+                : "text-gray-600 hover:text-primary"
+            )}>
+              Home
             </Link>
-            <Link href="/marketplace">
-              <a className={cn(
-                "px-3 py-2 text-sm font-medium",
-                location === "/marketplace" 
-                  ? "text-primary" 
-                  : "text-gray-600 hover:text-primary"
-              )}>
-                Marketplace
-              </a>
+            <Link href="/marketplace" className={cn(
+              "px-3 py-2 text-sm font-medium",
+              location === "/marketplace" 
+                ? "text-primary" 
+                : "text-gray-600 hover:text-primary"
+            )}>
+              Marketplace
             </Link>
-            <Link href="/explore">
-              <a className={cn(
-                "px-3 py-2 text-sm font-medium",
-                location === "/explore" 
-                  ? "text-primary" 
-                  : "text-gray-600 hover:text-primary"
-              )}>
-                Explore
-              </a>
+            <Link href="/explore" className={cn(
+              "px-3 py-2 text-sm font-medium",
+              location === "/explore" 
+                ? "text-primary" 
+                : "text-gray-600 hover:text-primary"
+            )}>
+              Explore
             </Link>
-            <Link href="/shops">
-              <a className={cn(
-                "px-3 py-2 text-sm font-medium",
-                location === "/shops" 
-                  ? "text-primary" 
-                  : "text-gray-600 hover:text-primary"
-              )}>
-                Shops
-              </a>
+            <Link href="/shops" className={cn(
+              "px-3 py-2 text-sm font-medium",
+              location === "/shops" 
+                ? "text-primary" 
+                : "text-gray-600 hover:text-primary"
+            )}>
+              Shops
             </Link>
           </nav>
         </div>
@@ -151,13 +136,13 @@ const Header: React.FC = () => {
           {/* Cart button */}
           <CartButton />
           
+          {/* Removed wallet connect button temporarily */}
+          
           {/* Desktop auth buttons */}
           {!user ? (
             <div className="hidden md:flex items-center">
-              <Link href="/auth">
-                <a className="text-gray-600 hover:text-primary px-3 py-2 text-sm font-medium">
-                  Sign In
-                </a>
+              <Link href="/auth" className="text-gray-600 hover:text-primary px-3 py-2 text-sm font-medium">
+                Sign In
               </Link>
               <Link href="/auth">
                 <Button size="sm" className="ml-2">
@@ -202,23 +187,23 @@ const Header: React.FC = () => {
                   </div>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
-                    <Link href="/dashboard">
-                      <a className="w-full cursor-pointer">Dashboard</a>
+                    <Link href="/dashboard" className="w-full cursor-pointer">
+                      Dashboard
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/upload">
-                      <a className="w-full cursor-pointer">Upload</a>
+                    <Link href="/upload" className="w-full cursor-pointer">
+                      Upload
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/profile">
-                      <a className="w-full cursor-pointer">Profile</a>
+                    <Link href="/profile" className="w-full cursor-pointer">
+                      Profile
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/settings">
-                      <a className="w-full cursor-pointer">Settings</a>
+                    <Link href="/settings" className="w-full cursor-pointer">
+                      Settings
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />

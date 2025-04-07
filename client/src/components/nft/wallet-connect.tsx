@@ -1,147 +1,221 @@
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { useToast } from '@/hooks/use-toast';
-import { Loader2 } from 'lucide-react';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { useWallet } from "@/hooks/use-wallet";
+import { Loader2, Wallet, ChevronRight, LogOut, Check, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 
-interface WalletConnectProps {
-  isOpen: boolean;
-  onWalletConnected: (address: string) => void;
-  onClose: () => void;
+export function WalletConnectButton() {
+  const { address, isConnected, isConnecting, connectWallet, disconnectWallet, chainId } = useWallet();
+  
+  return (
+    <Button 
+      variant={isConnected ? "outline" : "default"} 
+      size="sm" 
+      className="ml-2"
+      onClick={isConnected ? disconnectWallet : connectWallet}
+      disabled={isConnecting}
+    >
+      {isConnecting ? (
+        <>
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          Connecting...
+        </>
+      ) : isConnected ? (
+        <>
+          <Wallet className="mr-2 h-4 w-4" />
+          {address?.substring(0, 6)}...{address?.substring(address.length - 4)}
+        </>
+      ) : (
+        <>
+          <Wallet className="mr-2 h-4 w-4" />
+          Connect Wallet
+        </>
+      )}
+    </Button>
+  );
 }
 
-// This is a mock implementation as we don't have actual blockchain integration yet
-export function WalletConnect({ isOpen, onWalletConnected, onClose }: WalletConnectProps) {
-  const [connecting, setConnecting] = useState(false);
-  const [hasMetaMask, setHasMetaMask] = useState(false);
-  const { toast } = useToast();
-
-  useEffect(() => {
-    // Check if MetaMask is installed
-    const checkMetaMask = () => {
-      // @ts-ignore - ethereum is injected by MetaMask
-      const ethereum = window.ethereum;
-      setHasMetaMask(!!ethereum && ethereum.isMetaMask);
-    };
-
-    checkMetaMask();
-  }, []);
-
-  const connectMetaMask = async () => {
-    try {
-      setConnecting(true);
-      // @ts-ignore - ethereum is injected by MetaMask
-      const ethereum = window.ethereum;
-      
-      if (!ethereum) {
-        throw new Error('MetaMask not detected. Please install MetaMask extension.');
-      }
-      
-      // Request account access
-      const accounts = await ethereum.request({ method: 'eth_requestAccounts' });
-      
-      if (accounts && accounts.length > 0) {
-        // Successfully connected
-        const address = accounts[0];
-        onWalletConnected(address);
-        toast({
-          title: 'Wallet Connected',
-          description: `Connected to wallet ${address.substring(0, 6)}...${address.substring(address.length - 4)}`,
-        });
-      } else {
-        throw new Error('No accounts found. Please create an account in MetaMask.');
-      }
-    } catch (error: any) {
-      toast({
-        title: 'Connection Failed',
-        description: error.message || 'Failed to connect to wallet',
-        variant: 'destructive',
-      });
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const handleSimulateWallet = () => {
-    setConnecting(true);
-    // Simulate connection delay
-    setTimeout(() => {
-      // Generate a mock Ethereum address
-      const mockAddress = '0x' + Array(40).fill(0).map(() => 
-        Math.floor(Math.random() * 16).toString(16)
-      ).join('');
-      
-      onWalletConnected(mockAddress);
-      setConnecting(false);
-      
-      toast({
-        title: 'Test Wallet Connected',
-        description: `Connected to simulated wallet ${mockAddress.substring(0, 6)}...${mockAddress.substring(mockAddress.length - 4)}`,
-      });
-    }, 1500);
-  };
-
+export function WalletStatusIndicator() {
+  const { isConnected, chainId } = useWallet();
+  
+  if (!isConnected) return null;
+  
+  let networkName = "Unknown Network";
+  let badgeVariant: "outline" | "secondary" | "destructive" = "outline";
+  
+  switch (chainId) {
+    case 1:
+      networkName = "Ethereum";
+      badgeVariant = "secondary";
+      break;
+    case 137:
+      networkName = "Polygon";
+      badgeVariant = "secondary";
+      break;
+    case 80001:
+      networkName = "Mumbai Testnet";
+      badgeVariant = "secondary";
+      break;
+    default:
+      networkName = "Unsupported Network";
+      badgeVariant = "destructive";
+  }
+  
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Connect Your Wallet</DialogTitle>
-          <DialogDescription>
-            Connect your cryptocurrency wallet to purchase, mint, or access NFT 3D models.
-          </DialogDescription>
-        </DialogHeader>
-        
-        <div className="grid gap-4 py-4">
-          {hasMetaMask ? (
-            <Button
-              onClick={connectMetaMask}
-              disabled={connecting}
-              className="flex items-center justify-center gap-2"
-            >
-              {connecting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <img src="https://cdn.worldvectorlogo.com/logos/metamask.svg" className="h-5 w-5" alt="MetaMask" />
-              )}
-              Connect MetaMask
-            </Button>
-          ) : (
-            <div className="text-center space-y-2">
-              <p className="text-sm text-muted-foreground">
-                MetaMask not detected. Please install MetaMask extension to connect your wallet.
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => window.open('https://metamask.io/download.html', '_blank')}
-              >
-                Install MetaMask
-              </Button>
+    <Badge variant={badgeVariant} className="ml-2">
+      {networkName}
+    </Badge>
+  );
+}
+
+type WalletConnectCardProps = {
+  title?: string;
+  description?: string;
+  onConnect?: () => void;
+};
+
+export function WalletConnectCard({ 
+  title = "Connect Your Wallet", 
+  description = "Connect your crypto wallet to mint and manage NFT models.",
+  onConnect
+}: WalletConnectCardProps) {
+  const { address, isConnected, isConnecting, connectWallet, disconnectWallet, chainId } = useWallet();
+  const [showDetails, setShowDetails] = useState(false);
+  
+  const handleConnect = async () => {
+    await connectWallet();
+    if (onConnect) onConnect();
+  };
+  
+  let networkName = "Unknown Network";
+  let networkSupported = false;
+  
+  switch (chainId) {
+    case 1:
+      networkName = "Ethereum Mainnet";
+      networkSupported = true;
+      break;
+    case 137:
+      networkName = "Polygon Mainnet";
+      networkSupported = true;
+      break;
+    case 80001:
+      networkName = "Polygon Mumbai Testnet";
+      networkSupported = true;
+      break;
+  }
+  
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle className="flex items-center">
+          <Wallet className="mr-2 h-5 w-5" />
+          {title}
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isConnected ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Wallet Address</span>
+              <span className="font-mono text-sm">
+                {address?.substring(0, 6)}...{address?.substring(address.length - 4)}
+              </span>
             </div>
-          )}
-          
-          <Button
-            variant="outline"
-            onClick={handleSimulateWallet}
-            disabled={connecting}
+            
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Network</span>
+              <div className="flex items-center">
+                {networkSupported ? (
+                  <Check className="mr-1 h-4 w-4 text-green-500" />
+                ) : (
+                  <AlertCircle className="mr-1 h-4 w-4 text-red-500" />
+                )}
+                <span className={networkSupported ? "text-sm" : "text-sm text-red-500"}>
+                  {networkName}
+                </span>
+              </div>
+            </div>
+            
+            {!networkSupported && (
+              <div className="rounded-md bg-red-50 p-3">
+                <div className="flex">
+                  <AlertCircle className="h-5 w-5 text-red-400" />
+                  <div className="ml-3">
+                    <h3 className="text-sm font-medium text-red-800">Unsupported Network</h3>
+                    <div className="mt-1 text-sm text-red-700">
+                      Please switch to Ethereum Mainnet, Polygon Mainnet, or Polygon Mumbai Testnet to use NFT features.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            
+            <Button 
+              variant="outline" 
+              className="w-full text-left flex justify-between items-center"
+              onClick={() => setShowDetails(!showDetails)}
+            >
+              <span>Wallet Details</span>
+              <ChevronRight className={`h-4 w-4 transition-transform ${showDetails ? 'rotate-90' : ''}`} />
+            </Button>
+            
+            {showDetails && (
+              <div className="rounded-md border p-3 mt-3">
+                <div className="space-y-2">
+                  <div>
+                    <span className="text-xs font-medium">Full Address:</span>
+                    <p className="font-mono text-xs break-all">{address}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs font-medium">Chain ID:</span>
+                    <p className="font-mono text-xs">{chainId}</p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center py-6">
+            <Wallet className="h-12 w-12 mb-4 text-muted-foreground" />
+            <p className="text-center text-sm text-muted-foreground mb-4">
+              Connect your wallet to access NFT features and manage your digital assets on the blockchain.
+            </p>
+          </div>
+        )}
+      </CardContent>
+      <CardFooter>
+        {isConnected ? (
+          <Button 
+            variant="outline" 
+            className="w-full"
+            onClick={disconnectWallet}
           >
-            {connecting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-            Simulate Wallet Connection (Test)
+            <LogOut className="mr-2 h-4 w-4" />
+            Disconnect Wallet
           </Button>
-        </div>
-        
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
+        ) : (
+          <Button 
+            className="w-full" 
+            onClick={handleConnect}
+            disabled={isConnecting}
+          >
+            {isConnecting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Connecting...
+              </>
+            ) : (
+              <>
+                <Wallet className="mr-2 h-4 w-4" />
+                Connect Wallet
+              </>
+            )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        )}
+      </CardFooter>
+    </Card>
   );
 }
